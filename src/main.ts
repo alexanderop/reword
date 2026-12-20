@@ -1,3 +1,4 @@
+import { isSpelling, lesson, library, memoryWords } from "./spellings";
 import { example } from "./choices";
 import type { View } from "effect/ui";
 import { Effect, Layer } from "effect";
@@ -142,8 +143,181 @@ function view(h: Html.H<Message>, m: Model) {
         ),
       button("starter", "Start drills", "secondary"),
     );
+  const personal = (word: string) =>
+    p.notes?.find((n) => n.word.toLowerCase() === word.toLowerCase())?.text;
+  const examples = (info: ReturnType<typeof lesson>) =>
+    info.examples.length
+      ? h.div
+          .class("family")
+          .children(...info.examples.map((x) => h.span.children(x)))
+      : "";
+  function coach(word: string, original: string) {
+    const typed = m.lastTry || original;
+    const info = lesson(word, typed);
+    const { diff, left, focus, right } = info;
+    const titles = [
+      "",
+      "Spot the difference",
+      "Look for a pattern",
+      "Make it memorable",
+      "Look, say, cover, write",
+      "Fill the gap",
+    ];
+    const split = (value: string, part: string) =>
+      h.span.children(
+        value.slice(0, diff.start),
+        h.mark.children(part || "·"),
+        value.slice(diff.start + part.length),
+      );
+    return h.section
+      .class("coach")
+      .attr("aria-live", "polite")
+      .children(
+        h.div
+          .class("group")
+          .children(
+            h.img.attrs({ src: "./bird.svg", alt: "" }),
+            title(titles[m.stage]),
+          ),
+        m.stage === 1
+          ? h.div
+              .class("contrast")
+              .children(
+                h.del.children(split(typed, diff.wrong)),
+                " → ",
+                h.ins.children(split(word, diff.correct)),
+              )
+          : "",
+        m.stage === 2
+          ? h.div.children(h.p.children(info.pattern), examples(info))
+          : "",
+        m.stage === 3
+          ? h.div.children(
+              h.p.children(personal(word) || info.trick),
+              personal(word) ? sub("Your memory trick") : "",
+            )
+          : "",
+        m.stage === 4
+          ? h.div.children(
+              h.div
+                .class("chunks")
+                .children(
+                  ...[left, focus, right]
+                    .filter(Boolean)
+                    .map((part) => h.span.children(part)),
+                ),
+              sub(
+                "Say each part aloud. Hide the word, then spell it without looking.",
+              ),
+            )
+          : "",
+        m.stage === 5
+          ? h.div
+              .class("guide")
+              .children(
+                h.strong.children(left + "_".repeat(focus.length) + right),
+                ...info.options.map((o, i) =>
+                  button("choose", o, "secondary", i),
+                ),
+                feedback === "wrongChoice"
+                  ? h.p.children("Try the other spelling.")
+                  : "",
+              )
+          : "",
+        m.stage < 5 ? button("cover", "Cover and try", "secondary") : "",
+      );
+  }
   function content() {
     switch (page) {
+      case "Memory": {
+        const words = memoryWords(cards, p.notes ?? []);
+        const query = m.search.trim().toLowerCase();
+        const learned = new Set(
+          cards.filter(isSpelling).map((c) => c.to.toLowerCase()),
+        );
+        const hits = words
+          .map((word, i) => ({ word, i }))
+          .filter(({ word }) => word.toLowerCase().includes(query));
+        return h.article.class("pad stack").children(
+          row(
+            h.h1.children("Memory Book"),
+            button("Profile", "Back to profile", "secondary"),
+          ),
+          sub(
+            "Your practice words and personal tricks come first. Explore " +
+              library.length +
+              " spelling lessons below.",
+          ),
+          h.input
+            .attrs({
+              "aria-label": "Search spelling lessons",
+              placeholder: "Search for a word…",
+              type: "search",
+            })
+            .value(m.search)
+            .on("input", field("search")),
+          h.div.class("lessons").children(
+            ...hits.map(({ word, i }) =>
+              h.button
+                .class("tile")
+                .on("click", go("openLesson", i))
+                .children(
+                  h.span.class("grow").children(word),
+                  h.small.children(
+                    personal(word)
+                      ? "My trick"
+                      : learned.has(word.toLowerCase())
+                        ? "In practice"
+                        : "Lesson",
+                  ),
+                  icon("more"),
+                ),
+            ),
+          ),
+          hits.length
+            ? ""
+            : sub("No matching lessons. New spelling drills also appear here."),
+        );
+      }
+      case "Lesson": {
+        const word = m.selected;
+        const info = lesson(
+          word,
+          cards.find((c) => isSpelling(c) && c.to === word)?.from ?? "",
+        );
+        return h.article.class("pad stack").children(
+          row(
+            h.h1.children(info.left, h.mark.children(info.focus), info.right),
+            button("backToBook", "Back to book", "secondary"),
+          ),
+          h.div
+            .class("coach")
+            .children(
+              title("Spelling pattern"),
+              h.p.children(info.pattern),
+              examples(info),
+            ),
+          h.div.children(title("Memory trick"), h.p.children(info.trick)),
+          h.form
+            .class("stack")
+            .on("submit", go("saveNote"))
+            .children(
+              title("My memory trick"),
+              sub(
+                "Use your own reminder during practice. Save an empty note to restore the original trick.",
+              ),
+              h.input
+                .attrs({
+                  "aria-label": "My memory trick",
+                  placeholder: "Write a reminder…",
+                  maxlength: "240",
+                })
+                .value(m.note)
+                .on("input", field("note")),
+              row(alert, h.button.class("primary").children("Save trick")),
+            ),
+        );
+      }
       case "Vocabulary":
         return h.article.class("pad stack").children(
           row(
@@ -371,6 +545,12 @@ function view(h: Html.H<Message>, m: Model) {
               ),
           );
         const [sentence, answer] = question(c);
+        const spelling = isSpelling(c);
+        const showing =
+          spelling &&
+          m.stage > 0 &&
+          ["retry", "hint", "wrongChoice"].includes(feedback);
+        const guided = showing && m.stage === 5;
         return h.article.class("pad stack").children(
           row(
             h.div.class("eyebrow").children(c.kind + " practice"),
@@ -402,47 +582,56 @@ function view(h: Html.H<Message>, m: Model) {
                   "”. " +
                   c.why,
               )
-            : !c.rule
-              ? sub("Correct “" + c.from + "” in the sentence below.")
-              : "",
+            : spelling && m.stage > 0
+              ? ""
+              : !c.rule
+                ? sub("Correct “" + c.from + "” in the sentence below.")
+                : "",
           h.div.class("quote").children(sentence),
-          h.form
-            .class("stack")
-            .on("submit", go("answer"))
-            .children(
-              h.input
-                .attrs({
-                  "aria-label": "Your answer",
-                  placeholder: "Type your answer…",
-                  autocomplete: "off",
-                  autocapitalize: "off",
-                  spellcheck: "false",
-                  autofocus: "",
-                })
-                .value(m.answer)
-                .on("input", field("answer")),
-              h.p
-                .attr("role", "status")
-                .class(feedback === "Correct!" ? "success" : "notice")
+          showing ? coach(answer, c.from) : "",
+          guided
+            ? ""
+            : h.form
+                .class("stack")
+                .on("submit", go("answer"))
                 .children(
-                  feedback === "retry" || feedback === "hint"
-                    ? (feedback === "retry"
-                        ? c.kind === "Vocabulary"
-                          ? "Try the word you saved. "
-                          : "Try again. "
-                        : "") +
-                        c.why +
-                        " Answer: " +
-                        answer
-                    : feedback,
+                  h.input
+                    .attrs({
+                      "aria-label": "Your answer",
+                      placeholder: "Type your answer…",
+                      autocomplete: "off",
+                      autocapitalize: "off",
+                      spellcheck: "false",
+                      autofocus: "",
+                    })
+                    .value(m.answer)
+                    .on("input", field("answer")),
+                  h.p
+                    .attr("role", "status")
+                    .class(feedback === "Correct!" ? "success" : "notice")
+                    .children(
+                      showing
+                        ? feedback === "retry"
+                          ? "Try again."
+                          : ""
+                        : feedback === "retry" || feedback === "hint"
+                          ? (feedback === "retry"
+                              ? c.kind === "Vocabulary"
+                                ? "Try the word you saved. "
+                                : "Try again. "
+                              : "") +
+                            c.why +
+                            " Answer: " +
+                            answer
+                          : feedback,
+                    ),
+                  row(
+                    button("hint", showing ? "Next hint" : "Show hint", "link"),
+                    h.button
+                      .class("primary")
+                      .children("Check answer", icon("right")),
+                  ),
                 ),
-              row(
-                button("hint", "Show hint", "link"),
-                h.button
-                  .class("primary")
-                  .children("Check answer", icon("right")),
-              ),
-            ),
         );
       }
       case "Profile":
@@ -465,6 +654,7 @@ function view(h: Html.H<Message>, m: Model) {
                   h.span
                     .class("group")
                     .children(icon("lock"), "Stored in this browser"),
+                  button("Memory", "Memory Book", "secondary"),
                   button("Vocabulary", "My vocabulary", "secondary"),
                   button("Accounts", "Manage profiles", "secondary"),
                 ),
@@ -568,7 +758,7 @@ function view(h: Html.H<Message>, m: Model) {
   }
   const tab = ["Done", "Drill"].includes(page)
     ? "Practice"
-    : ["Accounts", "Delete", "Vocabulary"].includes(page)
+    : ["Accounts", "Delete", "Vocabulary", "Memory", "Lesson"].includes(page)
       ? "Profile"
       : page === "Practice" || page === "Profile"
         ? page

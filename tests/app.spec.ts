@@ -138,3 +138,59 @@ test("word choice is optional and independent of spelling corrections", async ({
     "It was an excellent idea. I received the message.",
   );
 });
+
+test("adaptive hints, personal tricks and unassisted recall", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const openBook = async () => {
+    await click("Profile");
+    await click("Memory Book");
+    await page.getByLabel("Search spelling lessons").fill("received");
+    await page.getByRole("button", { name: /^received/i }).click();
+  };
+  const answer = async (word: string) => {
+    const field = page.getByLabel("Your answer");
+    await field.fill(word);
+    await field.press("Enter");
+  };
+  await page.goto(process.env.REWORD_URL || "http://localhost:4391/");
+  await openBook();
+  await page.getByLabel("My memory trick").fill("C gets E first.");
+  await click("Save trick");
+  await expect(page.getByText("Memory trick saved.")).toBeVisible();
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  await page.reload();
+  await click("Start drills");
+  for (const hint of [
+    "Spot the difference",
+    "Look for a pattern",
+    "C gets E first.",
+    "Look, say, cover, write",
+    "Fill the gap",
+  ]) {
+    await answer("recieved");
+    await expect(page.getByText(hint, { exact: true })).toBeVisible();
+    await expect(page.getByText("0/5")).toBeVisible();
+  }
+  await click("ie");
+  await expect(page.getByText("Try the other spelling.")).toBeVisible();
+  await click("ei");
+  await expect(page.getByText("0/5")).toBeVisible();
+  await expect(page.getByText("Fill the gap")).toHaveCount(0);
+  await answer("received");
+  await expect(page.getByText("1/5")).toBeVisible();
+  await answer("recieved");
+  await expect(page.getByText("Spot the difference")).toBeVisible();
+  await click("Cover and try");
+  await expect(page.getByText("Spot the difference")).toHaveCount(0);
+  for (let i = 0; i < 4; i++) await answer("received");
+  await expect(page.getByText("Nicely done!")).toBeVisible();
+  await click("Create or switch profile");
+  await page.getByLabel("Profile name").fill("New learner");
+  await click("Create profile");
+  await openBook();
+  await expect(page.getByLabel("My memory trick")).toHaveValue("");
+});

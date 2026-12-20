@@ -54,6 +54,7 @@ export const Card = S.Struct({
 export interface Card extends S.Schema.Type<typeof Card> {}
 export const Profile = S.Struct({
   name: S.String,
+  notes: S.optionalKey(S.Array(S.Struct({ word: S.String, text: S.String }))),
   vocabulary: S.optionalKey(S.Array(S.String)),
   draft: S.String,
   prompt: S.Number,

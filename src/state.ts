@@ -1,3 +1,4 @@
+import { isSpelling, lesson, memoryWords } from "./spellings";
 import { Effect, Schema as S } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Dexie } from "dexie";
@@ -29,6 +30,11 @@ export const openBook = Effect.gen(function* () {
   return { revision: 0, active: 0, profiles: [profile("Guest", Date.now())] };
 });
 export const Model = S.Struct({
+  stage: S.Number,
+  lastTry: S.String,
+  search: S.String,
+  selected: S.String,
+  note: S.String,
   saved: S.Number,
   book: Book,
   page: S.String,
@@ -46,6 +52,11 @@ export const Model = S.Struct({
 export interface Model extends S.Schema.Type<typeof Model> {}
 export function initial(book: Book, now: number): Model {
   return {
+    stage: 0,
+    lastTry: "",
+    search: "",
+    selected: "",
+    note: "",
     saved: book.revision,
     book,
     page: "Write",
@@ -139,6 +150,9 @@ export function reduce(m: Model, msg: Message): Model {
         feedback: "",
       };
     case "Field":
+      if (msg.field === "note") return { ...m, note: msg.value, feedback: "" };
+      if (msg.field === "search") return { ...m, search: msg.value };
+
       if (msg.field === "word") return { ...m, word: msg.value, feedback: "" };
       return msg.field === "draft"
         ? change({ draft: msg.value }, { feedback: "" })
@@ -159,11 +173,49 @@ export function reduce(m: Model, msg: Message): Model {
           queue.includes(key(c)) ? { ...c, score: c.score % 5 } : c,
         ),
       },
-      { page: "Drill", queue },
+      { page: "Drill", queue, stage: 0, lastTry: "" },
     );
   }
   const words = p.vocabulary ?? [];
+  const current = p.cards.find((c) => key(c) === m.queue[0]);
   switch (a) {
+    case "backToBook":
+      return { ...m, page: "Memory" };
+    case "Memory":
+      return { ...m, page: "Memory", search: "" };
+    case "openLesson": {
+      const selected = memoryWords(p.cards, p.notes ?? [])[i];
+      const note =
+        p.notes?.find((n) => wordKey(n.word) === wordKey(selected))?.text ?? "";
+      return { ...m, selected, note, page: "Lesson" };
+    }
+    case "saveNote": {
+      const notes = (p.notes ?? []).filter(
+        (n) => wordKey(n.word) !== wordKey(m.selected),
+      );
+      const text = m.note.trim();
+      if (text) notes.push({ word: m.selected, text });
+      return change(
+        { notes },
+        {
+          note: text,
+          feedback: text ? "Memory trick saved." : "Personal trick removed.",
+        },
+      );
+    }
+    case "cover":
+      return { ...m, feedback: "Now type the whole word from memory." };
+    case "choose": {
+      if (!current || m.stage !== 5) return m;
+      const info = lesson(current.to, m.lastTry || current.from);
+      return {
+        ...m,
+        feedback:
+          info.options[i] === info.focus
+            ? "Now type the whole word from memory."
+            : "wrongChoice",
+      };
+    }
     case "learnChoice": {
       const choice = m.choices[i];
       if (p.cards.some((c) => key(c) === key(choice))) return m;
@@ -278,7 +330,15 @@ export function reduce(m: Model, msg: Message): Model {
     case "all":
       return start(p.cards, p.cards.filter((c) => isDue(c, now)).map(key));
     case "hint":
-      return { ...m, answer: submitted, feedback: "hint" };
+      return {
+        ...m,
+        stage:
+          current && isSpelling(current)
+            ? Math.min(5, Math.max(2, m.stage + 1))
+            : 0,
+        answer: submitted,
+        feedback: "hint",
+      };
     case "answer": {
       const c = p.cards.find((c) => key(c) === m.queue[0])!;
       if (!submitted.trim()) return { ...m, feedback: "Enter your answer." };
@@ -290,6 +350,11 @@ export function reduce(m: Model, msg: Message): Model {
           completed: p.completed + Number(done),
         },
         {
+          stage:
+            updated.score === c.score && isSpelling(c)
+              ? Math.min(m.stage + 1, 5)
+              : 0,
+          lastTry: updated.score === c.score ? submitted.trim() : "",
           page: done ? "Done" : "Drill",
           feedback: updated.score === c.score ? "retry" : "Correct!",
         },

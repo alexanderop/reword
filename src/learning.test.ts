@@ -45,3 +45,25 @@ it("offers a voluntary vocabulary drill with two contexts and correct articles",
   expect(question(c)[0]).toContain("museum");
   expect(question(attempt(c, "Excellent", 0))[0]).toBe("It was an ___ day");
 });
+
+import { lesson, library, difference } from "./spellings";
+it("builds complete distinct spelling lessons and recoverable choices", () => {
+  expect(new Set(library.map((x) => x.word)).size).toBe(120);
+  for (const x of library) {
+    const l = lesson(x.word, "");
+    expect(l.pattern && l.trick && l.examples.length).toBeTruthy();
+    expect(l.left + l.focus + l.right).toBe(x.word);
+    expect(new Set(l.options).size).toBe(2);
+    expect(l.options).toContain(l.focus);
+  }
+});
+it("locates swapped, missing and extra letters including words outside the collection", () => {
+  expect(difference("recieved", "received")).toEqual({
+    start: 3,
+    wrong: "ie",
+    correct: "ei",
+  });
+  expect(difference("leter", "letter").correct).toBe("t");
+  expect(difference("letterr", "letter").wrong).toBe("r");
+  expect(lesson("letter", "leter").focus).toBe("t");
+});

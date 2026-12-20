@@ -8,6 +8,12 @@ A dark, installable English writing trainer built with Effect UI. Write a draft,
 
 Five correct answers schedule another review in 1, 3, 7, 14 and then 30 days. A miss resets the interval. Some grammar patterns use five different sentences. Other drills use the original context and the selected correction. The checker uses Harper (American English) plus a small set of extra rules. Review its first suggestion before accepting it. It can miss mistakes or flag valid writing.
 
+## Spelling help
+
+Try **Start drills** with a fresh profile. After consecutive misses, the spelling coach highlights the difference, shows a pattern, suggests a memory trick, splits the word into chunks and offers a missing-letter exercise. **Show hint** also lets you ask for help. Only a complete typed answer advances the score. A correct answer resets the hints.
+
+Open **Profile → Memory Book** for 120 offline lessons and words from your own spelling drills. Save your own reminder to replace a lesson’s mnemonic during practice. Words outside the collection get a letter-based fallback. Adaptive hints apply to single English words in spelling and typo drills.
+
 ## Word choice
 
 Check the sample or try “It was a very good idea.” Optional alternatives appear separately from corrections. **Use** changes one occurrence in your draft. **Save for practice** adds a vocabulary drill without editing your writing. Curated alternatives include a usage note and an example, and the drill alternates between that example and your own sentence. The local phrase list and Harper suggestions have limited context, so check that the new word fits your intended meaning.
