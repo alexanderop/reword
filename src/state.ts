@@ -2,6 +2,9 @@ import { Effect, Schema as S } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Dexie } from "dexie";
 import {
+  wordKey,
+  validWord,
+  withoutKnownWords,
   Book,
   Issue,
   profile,
@@ -30,6 +33,7 @@ export const Model = S.Struct({
   page: S.String,
   answer: S.String,
   name: S.String,
+  word: S.String,
   errors: S.String,
   feedback: S.String,
   issues: S.Array(Issue),
@@ -45,6 +49,7 @@ export function initial(book: Book, now: number): Model {
     page: "Write",
     answer: "",
     name: "",
+    word: "",
     errors: "",
     feedback: "",
     issues: [],
@@ -122,11 +127,12 @@ export function reduce(m: Model, msg: Message): Model {
       return {
         ...m,
         page: "Review",
-        issues: msg.issues,
+        issues: withoutKnownWords(msg.issues, p.vocabulary ?? []),
         skips: [],
         feedback: "",
       };
     case "Field":
+      if (msg.field === "word") return { ...m, word: msg.value, feedback: "" };
       return msg.field === "draft"
         ? change({ draft: msg.value }, { feedback: "" })
         : msg.field === "answer"
@@ -149,7 +155,39 @@ export function reduce(m: Model, msg: Message): Model {
       { page: "Drill", queue },
     );
   }
+  const words = p.vocabulary ?? [];
   switch (a) {
+    case "remember":
+    case "addWord": {
+      const word = a === "remember" ? m.issues[i].from : m.word.trim();
+      if (!validWord(word))
+        return {
+          ...m,
+          feedback: "Enter a single word containing at least one letter.",
+        };
+      if (words.some((x) => wordKey(x) === wordKey(word)))
+        return { ...m, feedback: "That word is already in your vocabulary." };
+      const vocabulary = [...words, word].sort((a, b) =>
+        a.localeCompare(b, "en"),
+      );
+      const issues = withoutKnownWords(m.issues, vocabulary);
+      const skipped = new Set(m.skips.map((j) => m.issues[j]));
+      return change(
+        { vocabulary, cards: withoutKnownWords(p.cards, vocabulary) },
+        {
+          issues,
+          skips: issues.flatMap((x, j) => (skipped.has(x) ? [j] : [])),
+          word: "",
+          feedback: "Added “" + word + "” to your vocabulary.",
+        },
+      );
+    }
+    case "removeWord":
+      return change(
+        { vocabulary: words.filter((_, j) => j !== i) },
+        { feedback: "Removed “" + words[i] + "”. It will be checked again." },
+      );
+
     case "switch":
       return select(b.profiles, i);
     case "create": {
@@ -202,7 +240,7 @@ export function reduce(m: Model, msg: Message): Model {
       );
     }
     case "starter": {
-      const cards = starter();
+      const cards = withoutKnownWords(starter(), words);
       return start(cards, cards.map(key));
     }
     case "one":

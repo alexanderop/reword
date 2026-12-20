@@ -69,3 +69,42 @@ test("local writing, checking, drills and profiles", async ({
   await button("Check writing").click();
   await expect(page.getByText("No issues flagged")).toBeVisible();
 });
+
+test("personal vocabulary survives reload and stays local to a profile", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const text = "I use Sketchcast. I like Sketchcast. I recieved it.";
+  await page.goto(process.env.REWORD_URL || "http://localhost:4391/");
+  await page.getByLabel("Your writing").fill(text);
+  await click("Check writing");
+  await expect(page.getByText("3 suggestions")).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: "Add to vocabulary" }).first().click();
+  await expect(page.locator("del")).toHaveText("recieved");
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  await page.reload();
+  await click("Check writing");
+  await expect(page.locator("del")).toHaveText("recieved");
+  await click("Create or switch profile");
+  await page.getByLabel("Profile name").fill("Casey");
+  await click("Create profile");
+  await page.getByLabel("Your writing").fill(text);
+  await click("Check writing");
+  await expect(page.getByText("3 suggestions")).toBeVisible();
+  await click("Switch profile");
+  await click("G Guest");
+  await click("Profile");
+  await click("My vocabulary");
+  await page.getByLabel("Vocabulary word").fill("SKETCHCAST");
+  await click("Add word");
+  await expect(page.getByText(/already in your vocabulary/)).toBeVisible();
+  await page.getByLabel("Vocabulary word").fill("YabLab");
+  await click("Add word");
+  await expect(page.getByText("Saved words (2)")).toBeVisible();
+  await click("Remove Sketchcast");
+  await click("Write");
+  await click("Check writing");
+  await expect(page.getByText("3 suggestions")).toBeVisible();
+});

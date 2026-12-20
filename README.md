@@ -8,6 +8,10 @@ A dark, installable English writing trainer built with Effect UI. Write a draft,
 
 Five correct answers schedule another review in 1, 3, 7, 14 and then 30 days. A miss resets the interval. Some grammar patterns use five different sentences. Other drills use the original context and the selected correction. The checker uses Harper (American English) plus a small set of extra rules. Review its first suggestion before accepting it. It can miss mistakes or flag valid writing.
 
+## Personal vocabulary
+
+Choose **Add to vocabulary** beside a spelling suggestion or open **Profile → My vocabulary** to add and remove individual words. Matching ignores case. Saved words stop triggering spelling, typo and capitalization suggestions and matching drills are removed. Grammar checks remain active. Remove a word to check it again in future drafts.
+
 ## Storage
 
 Dexie stores the current draft, correction excerpts, review dates and progress in IndexedDB. Profiles are local labels, without authentication, encryption or sync. They share the browser's site storage. Other users of the same browser profile and scripts on the same origin can access it. Clearing site data removes notebooks. Open one editing tab at a time. No analytics, account server or external writing API.

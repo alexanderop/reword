@@ -53,6 +53,7 @@ export const Card = S.Struct({
 export interface Card extends S.Schema.Type<typeof Card> {}
 export const Profile = S.Struct({
   name: S.String,
+  vocabulary: S.optionalKey(S.Array(S.String)),
   draft: S.String,
   prompt: S.Number,
   day: S.String,
@@ -166,3 +167,19 @@ export const starter = (): Card[] =>
       },
     ],
   );
+
+export const wordKey = (word: string) =>
+  normalize(word).normalize("NFC").toLowerCase();
+export const validWord = (word: string) =>
+  word.length <= 80 && /\p{L}/u.test(word) && !/\s/u.test(word);
+export const canSave = (issue: Issue) =>
+  /^(spelling|typo|capitalization)$/i.test(issue.kind) && validWord(issue.from);
+export function withoutKnownWords<T extends Issue>(
+  items: readonly T[],
+  words: readonly string[],
+) {
+  const known = new Set(words.map(wordKey));
+  return items.filter(
+    (item) => !canSave(item) || !known.has(wordKey(item.from)),
+  );
+}

@@ -12,6 +12,7 @@ import {
   type Message,
 } from "./state";
 import {
+  canSave,
   day,
   prompts,
   key,
@@ -47,6 +48,7 @@ const date = (n: number) =>
 function view(h: Html.H<Message>, m: Model) {
   const { book: b, page, feedback } = m,
     p = b.profiles[b.active],
+    vocabulary = p.vocabulary ?? [],
     cards = p.cards,
     due = cards.filter((c) => isDue(c, m.now));
   const icon = (name: keyof typeof paths) =>
@@ -141,6 +143,50 @@ function view(h: Html.H<Message>, m: Model) {
     );
   function content() {
     switch (page) {
+      case "Vocabulary":
+        return h.article.class("pad stack").children(
+          row(
+            h.h1.children("My vocabulary"),
+            button("Profile", "Back to profile", "secondary"),
+          ),
+          sub(
+            "Save brands, names and specialist terms for " +
+              p.name +
+              ". Reword ignores spelling and capitalization for these words. Grammar checks stay on.",
+          ),
+          h.form
+            .class("row")
+            .on("submit", go("addWord"))
+            .children(
+              h.input
+                .attrs({
+                  "aria-label": "Vocabulary word",
+                  placeholder: "Enter a word",
+                  maxlength: "80",
+                  spellcheck: "false",
+                  autocapitalize: "off",
+                })
+                .value(m.word)
+                .on("input", field("word")),
+              h.button.class("primary").children("Add word"),
+            ),
+          feedback ? alert : "",
+          title("Saved words (" + vocabulary.length + ")"),
+          vocabulary.length
+            ? vocabulary.map((word, i) =>
+                h.div.class("fix").children(
+                  row(
+                    h.strong.children(word),
+                    h.button
+                      .class("link")
+                      .attr("aria-label", "Remove " + word)
+                      .on("click", go("removeWord", i))
+                      .children("Remove"),
+                  ),
+                ),
+              )
+            : sub("You can also add a word while reviewing your writing."),
+        );
       case "Accounts":
         return h.article.class("pad stack").children(
           row(h.h1.children("Local profiles"), button("Write", "Close")),
@@ -233,12 +279,16 @@ function view(h: Html.H<Message>, m: Model) {
             sub(
               "Review each suggestion before saving. Names, style and context can fool the checker.",
             ),
+            feedback ? alert : "",
             ...m.issues.map((x, i) =>
               h.div
                 .class("fix")
                 .children(
                   row(
                     h.strong.children(x.from + " → " + x.to),
+                    canSave(x)
+                      ? button("remember", "Add to vocabulary", "secondary", i)
+                      : "",
                     button(
                       "skip",
                       m.skips.includes(i) ? "Undo" : "Skip",
@@ -352,6 +402,7 @@ function view(h: Html.H<Message>, m: Model) {
                   h.span
                     .class("group")
                     .children(icon("lock"), "Stored in this browser"),
+                  button("Vocabulary", "My vocabulary", "secondary"),
                   button("Accounts", "Manage profiles", "secondary"),
                 ),
               ),
@@ -454,7 +505,7 @@ function view(h: Html.H<Message>, m: Model) {
   }
   const tab = ["Done", "Drill"].includes(page)
     ? "Practice"
-    : ["Accounts", "Delete"].includes(page)
+    : ["Accounts", "Delete", "Vocabulary"].includes(page)
       ? "Profile"
       : page === "Practice" || page === "Profile"
         ? page
