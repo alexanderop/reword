@@ -13,7 +13,7 @@ test("local writing, checking, drills and profiles", async ({
     if (m.type() === "error") console.log(m.text().slice(0, 200));
   });
   await page.goto(url);
-  await button("Switch profile").click();
+  await button("Create or switch profile").click();
   await page.getByLabel("Profile name").fill("Sam");
   await button("Create profile").click();
   await button("Try sample").click();

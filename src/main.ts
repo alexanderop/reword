@@ -396,44 +396,42 @@ function view(h: Html.H<Message>, m: Model) {
               prompts[prompt][1],
               true,
             ),
-            h.div
-              .class("pad")
-              .children(
-                h.textarea
-                  .attrs({
-                    "aria-label": "Your writing",
-                    placeholder: "Start writing here…",
-                    spellcheck: "false",
-                    autocorrect: "off",
-                    maxlength: "15000",
-                  })
-                  .value(p.draft)
-                  .on("input", field("draft")),
-                h.div
-                  .class("foot")
-                  .children(
-                    h.div
-                      .class("group")
-                      .children(
-                        h.small.children(
-                          words + (words === 1 ? " word" : " words"),
-                        ),
-                        p.draft
-                          ? button("clear", "Clear", "link")
-                          : button("sample", "Try sample", "link"),
-                        prompt === prompts.length - 1
-                          ? ""
-                          : button(
-                              "prompt",
-                              "Free write",
-                              "link",
-                              prompts.length - 1,
-                            ),
+            h.div.class("pad").children(
+              h.textarea
+                .attrs({
+                  "aria-label": "Your writing",
+                  placeholder: "Start writing here…",
+                  spellcheck: "false",
+                  autocorrect: "off",
+                  maxlength: "15000",
+                })
+                .value(p.draft)
+                .on("input", field("draft")),
+              h.div
+                .class("foot")
+                .children(
+                  h.div
+                    .class("group")
+                    .children(
+                      h.small.children(
+                        words + (words === 1 ? " word" : " words"),
                       ),
-                    button("check", "Check writing", "primary"),
-                  ),
-                feedback ? alert : "",
-              ),
+                      p.draft
+                        ? button("clear", "Clear", "link")
+                        : button("sample", "Try sample", "link"),
+                      prompt === prompts.length - 1
+                        ? ""
+                        : button(
+                            "prompt",
+                            "Free write",
+                            "link",
+                            prompts.length - 1,
+                          ),
+                    ),
+                  button("check", "Check writing", "primary"),
+                ),
+              feedback ? alert : "",
+            ),
           ),
           h.div
             .class("heading")
@@ -478,7 +476,10 @@ function view(h: Html.H<Message>, m: Model) {
       h.button
         .class("account")
         .disabled(page === "Checking")
-        .attr("aria-label", "Switch profile")
+        .attr(
+          "aria-label",
+          p.name === "Guest" ? "Create or switch profile" : "Switch profile",
+        )
         .on("click", go("Accounts"))
         .children(
           h.span.class("avatar").children(Array.from(p.name)[0].toUpperCase()),

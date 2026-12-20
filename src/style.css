@@ -458,3 +458,11 @@ input {
     font-size: 12px;
   }
 }
+.account[aria-label="Create or switch profile"] .avatar {
+  display: none;
+}
+.account[aria-label="Create or switch profile"] {
+  max-width: none;
+  color: var(--blue);
+  gap: 4px;
+}
