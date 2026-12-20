@@ -1,3 +1,4 @@
+import { example } from "./choices";
 import { Schema as S } from "effect";
 
 export const prompts = [
@@ -32,7 +33,7 @@ export const prompts = [
   ["Free writing", "Write about anything, or paste your own text."],
 ];
 export const sample =
-  "Yesterday I recieved feedback on the new dashboard. My teammate wants to test it again because the search still doesn’t works on mobile. We’ll ship the fix tomorrow.";
+  "Yesterday I recieved helpful feedback on the new dashboard. My teammate wants to test it again because the search still doesn’t works on mobile. We’ll ship the fix tomorrow.";
 export const Issue = S.Struct({
   at: S.Number,
   from: S.String,
@@ -98,7 +99,8 @@ export function learn(cards: readonly Card[], items: readonly Issue[]) {
   return [...map.values()];
 }
 export function attempt(c: Card, answer: string, now: number): Card {
-  if (normalize(answer) !== normalize(question(c)[1]))
+  const compare = c.kind === "Vocabulary" ? wordKey : normalize;
+  if (compare(answer) !== compare(question(c)[1]))
     return { ...c, misses: c.misses + 1, level: 0 };
   if (c.score < 4) return { ...c, score: c.score + 1 };
   const next = new Date(now);
@@ -121,6 +123,8 @@ const third = [
 ];
 export function question(c: Card) {
   const n = c.score % 5;
+  if (c.kind === "Vocabulary")
+    return [n % 2 === 0 ? (example(c) ?? c.context) : c.context, c.to];
   if (c.rule === "base") return verbs[n];
   if (c.rule === "third") return third[n];
   if (c.to === "received")

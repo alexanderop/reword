@@ -1,3 +1,4 @@
+import { example } from "./choices";
 import type { View } from "effect/ui";
 import { Effect, Layer } from "effect";
 import { BrowserHost, Html } from "effect/ui/html";
@@ -262,50 +263,91 @@ function view(h: Html.H<Message>, m: Model) {
                 ),
           );
         });
-        return h.article
-          .class("pad stack")
-          .children(
-            row(
-              h.h1.children(
-                n
-                  ? n + " suggestion" + (n > 1 ? "s" : "")
-                  : m.issues.length
-                    ? "All skipped"
-                    : "No issues flagged",
-              ),
-              button("Write", "Back to draft", "secondary"),
+        return h.article.class("pad stack").children(
+          row(
+            h.h1.children(
+              n
+                ? n + " suggestion" + (n > 1 ? "s" : "")
+                : m.issues.length
+                  ? "All skipped"
+                  : "No issues flagged",
             ),
-            h.div.class("quote").children(...parts, p.draft.slice(end)),
-            sub(
-              "Review each suggestion before saving. Names, style and context can fool the checker.",
-            ),
-            feedback ? alert : "",
-            ...m.issues.map((x, i) =>
-              h.div
-                .class("fix")
-                .children(
-                  row(
-                    h.strong.children(x.from + " → " + x.to),
-                    canSave(x)
-                      ? button("remember", "Add to vocabulary", "secondary", i)
-                      : "",
-                    button(
-                      "skip",
-                      m.skips.includes(i) ? "Undo" : "Skip",
-                      "link",
-                      i,
-                    ),
+            button("Write", "Back to draft", "secondary"),
+          ),
+          h.div.class("quote").children(...parts, p.draft.slice(end)),
+          m.issues.length
+            ? sub(
+                "Review each suggestion before saving. Names, style and context can fool the checker.",
+              )
+            : "",
+          feedback ? alert : "",
+          ...m.issues.map((x, i) =>
+            h.div
+              .class("fix")
+              .children(
+                row(
+                  h.strong.children(x.from + " → " + x.to),
+                  canSave(x)
+                    ? button("remember", "Add to vocabulary", "secondary", i)
+                    : "",
+                  button(
+                    "skip",
+                    m.skips.includes(i) ? "Undo" : "Skip",
+                    "link",
+                    i,
                   ),
-                  sub(x.kind + " · " + x.why),
                 ),
-            ),
-            n
-              ? row(
-                  button("apply", "Apply & save for later", "secondary"),
-                  button("practice", "Practice corrections", "primary"),
-                )
-              : "",
-          );
+                sub(x.kind + " · " + x.why),
+              ),
+          ),
+          n
+            ? row(
+                button("apply", "Apply & save for later", "secondary"),
+                button("practice", "Practice corrections", "primary"),
+              )
+            : "",
+          m.choices.length
+            ? h.section.class("choices").children(
+                title("Word choice"),
+                sub(
+                  "Your wording works. Try an alternative if it fits your meaning, or save it for practice.",
+                ),
+                ...m.choices.map((x, i) => {
+                  const sample = example(x);
+                  const saved = cards.some((c) => key(c) === key(x));
+                  return h.div
+                    .class("choice")
+                    .children(
+                      h.div.children(x.from + " → ", h.strong.children(x.to)),
+                      sub(x.why),
+                      sample
+                        ? h.p
+                            .class("example")
+                            .children(sample.replace("___", x.to.toLowerCase()))
+                        : "",
+                      row(
+                        button(
+                          "useChoice",
+                          "Use “" + x.to + "”",
+                          "secondary",
+                          i,
+                        ),
+                        saved
+                          ? h.span
+                              .class("success")
+                              .children("✓ Saved for practice")
+                          : button(
+                              "learnChoice",
+                              "Save for practice",
+                              "link",
+                              i,
+                            ),
+                      ),
+                    );
+                }),
+              )
+            : "",
+        );
       }
       case "Drill":
       case "Done": {
@@ -342,10 +384,27 @@ function view(h: Html.H<Message>, m: Model) {
               ),
             ),
           row(
-            title(c.rule ? "Use the correct verb form" : "Type the correction"),
+            title(
+              c.kind === "Vocabulary"
+                ? "Recall the alternative"
+                : c.rule
+                  ? "Use the correct verb form"
+                  : "Type the correction",
+            ),
             h.strong.children(c.score + "/5"),
           ),
-          !c.rule ? sub("Correct “" + c.from + "” in the sentence below.") : "",
+          c.kind === "Vocabulary"
+            ? sub(
+                "Instead of “" +
+                  c.from +
+                  "”, recall the alternative starting with “" +
+                  c.to[0] +
+                  "”. " +
+                  c.why,
+              )
+            : !c.rule
+              ? sub("Correct “" + c.from + "” in the sentence below.")
+              : "",
           h.div.class("quote").children(sentence),
           h.form
             .class("stack")
@@ -367,7 +426,11 @@ function view(h: Html.H<Message>, m: Model) {
                 .class(feedback === "Correct!" ? "success" : "notice")
                 .children(
                   feedback === "retry" || feedback === "hint"
-                    ? (feedback === "retry" ? "Try again. " : "") +
+                    ? (feedback === "retry"
+                        ? c.kind === "Vocabulary"
+                          ? "Try the word you saved. "
+                          : "Try again. "
+                        : "") +
                         c.why +
                         " Answer: " +
                         answer

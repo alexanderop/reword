@@ -108,3 +108,33 @@ test("personal vocabulary survives reload and stays local to a profile", async (
   await click("Check writing");
   await expect(page.getByText("3 suggestions")).toBeVisible();
 });
+
+test("word choice is optional and independent of spelling corrections", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.goto(process.env.REWORD_URL || "http://localhost:4391/");
+  const text = "It was a very good idea. I recieved the message.";
+  await page.getByLabel("Your writing").fill(text);
+  await click("Check writing");
+  await expect(page.getByText("Word choice")).toBeVisible({ timeout: 30000 });
+  await expect(page.locator("del")).toHaveText("recieved");
+  await click("Save for practice");
+  await click("Back to draft");
+  await expect(page.getByLabel("Your writing")).toHaveValue(text);
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /excellent.*Vocabulary/i }).click();
+  await page.getByLabel("Your answer").fill("excellent");
+  await click("Check answer");
+  await expect(page.getByText("It was an ___ idea")).toBeVisible();
+  await click("Write");
+  await click("Check writing");
+  await click("Use “excellent”");
+  await click("Apply & save for later");
+  await expect(page.getByLabel("Your writing")).toHaveValue(
+    "It was an excellent idea. I received the message.",
+  );
+});

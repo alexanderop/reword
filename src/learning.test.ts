@@ -25,3 +25,23 @@ it("checks real prose and locates corrections after emoji", async () => {
   expect(issues.map((x) => x.to)).toEqual(["received", "doesn’t work"]);
   expect(issues[0].at).toBe(5);
 });
+
+import { review, replaceChoice } from "./choices";
+it("protects personal vocabulary and avoids unsafe substitutions", () => {
+  expect(
+    review(
+      "I run very fast. Make sure to leave. We use Good Idea.",
+      [],
+      ["Good"],
+    ).choices,
+  ).toHaveLength(0);
+});
+it("offers a voluntary vocabulary drill with two contexts and correct articles", () => {
+  const text = "It was a very good day.";
+  const { choices, issues } = review(text, [], []);
+  expect(issues).toHaveLength(0);
+  expect(replaceChoice(text, choices[0])).toBe("It was an excellent day.");
+  const c = learn([], choices)[0];
+  expect(question(c)[0]).toContain("museum");
+  expect(question(attempt(c, "Excellent", 0))[0]).toBe("It was an ___ day");
+});

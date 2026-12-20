@@ -17,6 +17,7 @@ import {
   sample,
   type Profile,
 } from "./learning";
+import { review, replaceChoice } from "./choices";
 import { analyze } from "./check";
 
 const db = new Dexie("reword-notebooks");
@@ -36,6 +37,7 @@ export const Model = S.Struct({
   word: S.String,
   errors: S.String,
   feedback: S.String,
+  choices: S.Array(Issue),
   issues: S.Array(Issue),
   skips: S.Array(S.Number),
   queue: S.Array(S.String),
@@ -52,6 +54,7 @@ export function initial(book: Book, now: number): Model {
     word: "",
     errors: "",
     feedback: "",
+    choices: [],
     issues: [],
     skips: [],
     queue: [],
@@ -127,7 +130,11 @@ export function reduce(m: Model, msg: Message): Model {
       return {
         ...m,
         page: "Review",
-        issues: withoutKnownWords(msg.issues, p.vocabulary ?? []),
+        ...review(
+          p.draft,
+          withoutKnownWords(msg.issues, p.vocabulary ?? []),
+          p.vocabulary ?? [],
+        ),
         skips: [],
         feedback: "",
       };
@@ -157,6 +164,29 @@ export function reduce(m: Model, msg: Message): Model {
   }
   const words = p.vocabulary ?? [];
   switch (a) {
+    case "learnChoice": {
+      const choice = m.choices[i];
+      if (p.cards.some((c) => key(c) === key(choice))) return m;
+      return change(
+        { cards: learn(p.cards, [choice]) },
+        { feedback: "Saved “" + choice.to + "” for practice." },
+      );
+    }
+    case "useChoice": {
+      const choice = m.choices[i];
+      const draft = replaceChoice(p.draft, choice);
+      const delta = draft.length - p.draft.length;
+      const shift = (x: Issue) =>
+        x.at > choice.at ? { ...x, at: x.at + delta } : x;
+      return change(
+        { draft },
+        {
+          issues: m.issues.map(shift),
+          choices: m.choices.filter((_, j) => j !== i).map(shift),
+          feedback: "Replaced “" + choice.from + "” with “" + choice.to + "”.",
+        },
+      );
+    }
     case "remember":
     case "addWord": {
       const word = a === "remember" ? m.issues[i].from : m.word.trim();
