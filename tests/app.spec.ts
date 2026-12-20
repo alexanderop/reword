@@ -1,0 +1,71 @@
+import { test, expect } from "@playwright/test";
+test("local writing, checking, drills and profiles", async ({
+  page,
+  context,
+}) => {
+  const url = process.env.REWORD_URL || "http://localhost:4391/";
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  page.on("pageerror", (e) => {
+    throw e;
+  });
+  page.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 200));
+  });
+  await page.goto(url);
+  await button("Switch profile").click();
+  await page.getByLabel("Profile name").fill("Sam");
+  await button("Create profile").click();
+  await button("Try sample").click();
+  await button("Check writing").click();
+  await expect(page.getByText("2 suggestions")).toBeVisible({ timeout: 30000 });
+  await page.getByText("Skip", { exact: true }).first().click();
+  await button("Undo").click();
+  await button("Practice corrections").click();
+  const field = page.getByLabel("Your answer");
+  for (const word of ["recieved", ...Array(5).fill("received")]) {
+    await field.fill(word);
+    await field.press("Enter");
+    if (word === "recieved")
+      await expect(page.getByText(/Try again/)).toBeVisible();
+  }
+  await button("Next pattern").click();
+  for (const word of ["work", "drink", "open", "work", "cost"]) {
+    await field.fill(word);
+    await field.press("Enter");
+  }
+  await button("View profile").click();
+  await expect(page.getByText(/2 drills completed/)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  await page.reload();
+  await button("Profile").click();
+  await expect(page.getByText(/2 drills completed/)).toBeVisible();
+  await button("Switch profile").click();
+  await button("G Guest").click();
+  await expect(page.getByLabel("Your writing")).toHaveValue("");
+  await page
+    .getByLabel("Your writing")
+    .fill("She definately needs a different example.");
+  await button("Check writing").click();
+  await expect(page.locator("ins")).toHaveText("definitely");
+  await button("Apply & save for later").click();
+  await expect(page.getByLabel("Your writing")).toHaveValue(
+    "She definitely needs a different example.",
+  );
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Your writing")).toHaveValue(
+    "She definitely needs a different example.",
+  );
+  await button("Check writing").click();
+  await expect(page.getByText("No issues flagged")).toBeVisible();
+});

@@ -1,0 +1,235 @@
+import { Effect, Schema as S } from "effect";
+import { Command, UiSchema } from "effect/ui";
+import { Dexie } from "dexie";
+import {
+  Book,
+  Issue,
+  profile,
+  day,
+  attempt,
+  key,
+  learn,
+  isDue,
+  starter,
+  sample,
+  type Profile,
+} from "./learning";
+import { analyze } from "./check";
+
+const db = new Dexie("reword-notebooks");
+db.version(1).stores({ books: "id" });
+const table = db.table<{ id: string; book: Book }, string>("books");
+export const openBook = Effect.gen(function* () {
+  const row = yield* Effect.tryPromise(() => table.get("local"));
+  if (row) return yield* S.decodeUnknownEffect(Book)(row.book);
+  return { revision: 0, active: 0, profiles: [profile("Guest", Date.now())] };
+});
+export const Model = S.Struct({
+  saved: S.Number,
+  book: Book,
+  page: S.String,
+  answer: S.String,
+  name: S.String,
+  errors: S.String,
+  feedback: S.String,
+  issues: S.Array(Issue),
+  skips: S.Array(S.Number),
+  queue: S.Array(S.String),
+  now: S.Number,
+});
+export interface Model extends S.Schema.Type<typeof Model> {}
+export function initial(book: Book, now: number): Model {
+  return {
+    saved: book.revision,
+    book,
+    page: "Write",
+    answer: "",
+    name: "",
+    errors: "",
+    feedback: "",
+    issues: [],
+    skips: [],
+    queue: [],
+    now,
+  };
+}
+export const Msg = UiSchema.TaggedEnum({
+  Go: { action: S.String, index: S.Number, now: S.Number },
+  Field: { field: S.String, value: S.String },
+  Checked: { issues: S.Array(Issue) },
+  Failed: {},
+  StorageError: {},
+  Saved: { revision: S.Number },
+});
+export type Message = typeof Msg.Type;
+export const Check = Command.make(
+  "Check",
+  { args: { text: S.String } },
+  ({ text }) =>
+    Effect.tryPromise(() => analyze(text)).pipe(
+      Effect.match({
+        onSuccess: (issues) => Msg.Checked({ issues }),
+        onFailure: () => Msg.Failed(),
+      }),
+    ),
+);
+export const Save = Command.make("Save", { args: { book: Book } }, ({ book }) =>
+  Effect.tryPromise(() =>
+    db.transaction("rw", table, async () => {
+      const last = await table.get("local");
+      if ((last?.book.revision ?? 0) !== book.revision - 1)
+        throw Error("Stale notebook");
+      await table.put({ id: "local", book });
+    }),
+  ).pipe(
+    Effect.match({
+      onSuccess: () => Msg.Saved({ revision: book.revision }),
+      onFailure: () => Msg.StorageError(),
+    }),
+  ),
+);
+export function reduce(m: Model, msg: Message): Model {
+  const b = m.book,
+    p = b.profiles[b.active];
+  function change(patch: Partial<Profile>, extra: Partial<Model> = {}): Model {
+    return {
+      ...m,
+      ...extra,
+      book: {
+        ...b,
+        profiles: b.profiles.map((v, i) =>
+          i === b.active ? { ...p, ...patch } : v,
+        ),
+      },
+    };
+  }
+  switch (msg._tag) {
+    case "Saved":
+      return { ...m, saved: Math.max(m.saved, msg.revision) };
+    case "StorageError":
+      return {
+        ...m,
+        errors:
+          "Changes could not be saved. Copy your draft and reload. Check browser storage and close other Reword tabs.",
+      };
+    case "Failed":
+      return {
+        ...m,
+        page: "Write",
+        feedback: "Could not load the checker. Connect once and reload.",
+      };
+    case "Checked":
+      return {
+        ...m,
+        page: "Review",
+        issues: msg.issues,
+        skips: [],
+        feedback: "",
+      };
+    case "Field":
+      return msg.field === "draft"
+        ? change({ draft: msg.value }, { feedback: "" })
+        : msg.field === "answer"
+          ? { ...m, answer: msg.value }
+          : { ...m, name: msg.value, feedback: "" };
+  }
+  const submitted = m.answer;
+  const { action: a, index: i, now } = msg;
+  m = { ...m, now, feedback: "", answer: "" };
+  function select(profiles: readonly Profile[], active: number) {
+    return { ...initial({ ...b, profiles, active }, now), errors: m.errors };
+  }
+  function start(cards: Profile["cards"], queue: readonly string[]) {
+    return change(
+      {
+        cards: cards.map((c) =>
+          queue.includes(key(c)) ? { ...c, score: c.score % 5 } : c,
+        ),
+      },
+      { page: "Drill", queue },
+    );
+  }
+  switch (a) {
+    case "switch":
+      return select(b.profiles, i);
+    case "create": {
+      const name = m.name.trim();
+      if (
+        !name ||
+        b.profiles.some((x) => x.name.toLowerCase() === name.toLowerCase())
+      )
+        return { ...m, feedback: "Choose a unique profile name." };
+      return select([...b.profiles, profile(name, now)], b.profiles.length);
+    }
+    case "delete":
+      return select(
+        b.profiles.length === 1
+          ? [profile("Guest", now)]
+          : b.profiles.filter((_, j) => j !== b.active),
+        0,
+      );
+    case "prompt":
+      return change({ prompt: i, day: day(now) });
+    case "sample":
+      return change({ draft: sample, prompt: 0, day: day(now) });
+    case "clear":
+      return change({ draft: "" });
+    case "check":
+      return p.draft.trim()
+        ? { ...m, page: "Checking" }
+        : { ...m, feedback: "Write a sentence or try the sample first." };
+    case "skip":
+      return {
+        ...m,
+        skips: m.skips.includes(i)
+          ? m.skips.filter((x) => x !== i)
+          : [...m.skips, i],
+      };
+    case "apply":
+    case "practice": {
+      const items = m.issues.filter((_, j) => !m.skips.includes(j));
+      const cards = learn(p.cards, items);
+      if (a === "practice") return start(cards, [...new Set(items.map(key))]);
+      let draft = p.draft;
+      for (const x of items.reverse())
+        draft = draft.slice(0, x.at) + x.to + draft.slice(x.at + x.from.length);
+      return change(
+        { cards, draft },
+        {
+          page: "Write",
+          feedback: "Draft updated. Corrections saved for practice.",
+        },
+      );
+    }
+    case "starter": {
+      const cards = starter();
+      return start(cards, cards.map(key));
+    }
+    case "one":
+      return start(p.cards, [key(p.cards[i])]);
+    case "all":
+      return start(p.cards, p.cards.filter((c) => isDue(c, now)).map(key));
+    case "hint":
+      return { ...m, answer: submitted, feedback: "hint" };
+    case "answer": {
+      const c = p.cards.find((c) => key(c) === m.queue[0])!;
+      if (!submitted.trim()) return { ...m, feedback: "Enter your answer." };
+      const updated = attempt(c, submitted, now),
+        done = updated.score === 5;
+      return change(
+        {
+          cards: p.cards.map((x) => (x === c ? updated : x)),
+          completed: p.completed + Number(done),
+        },
+        {
+          page: done ? "Done" : "Drill",
+          feedback: updated.score === c.score ? "retry" : "Correct!",
+        },
+      );
+    }
+    case "next":
+      return { ...m, page: "Drill", queue: m.queue.slice(1) };
+    default:
+      return { ...m, page: a };
+  }
+}
